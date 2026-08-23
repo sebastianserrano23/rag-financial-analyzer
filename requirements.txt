@@ -1,0 +1,15 @@
+# --- Ingestion (this milestone) ---
+sec-edgar-downloader>=5.0.0
+
+# --- Later milestones (uncomment as you build each stage) ---
+# beautifulsoup4>=4.12      # HTML parsing
+# lxml>=5.0                 # parser backend
+# unstructured>=0.12        # table/section extraction
+# langchain>=0.2            # splitters + orchestration
+# sentence-transformers>=3.0 # open embeddings + cross-encoder reranker
+# rank-bm25>=0.2            # lexical half of hybrid retrieval
+# psycopg[binary]>=3.1      # Postgres client for pgvector
+# pgvector>=0.3             # pgvector Python bindings
+# openai>=1.0              # or: anthropic>=0.30  — generation LLM
+# ragas>=0.1               # optional answer-quality eval
+# pytest>=8.0              # eval harness in CI

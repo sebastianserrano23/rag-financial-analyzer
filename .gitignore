@@ -1,0 +1,27 @@
+# --- Corpus: regenerable from src/ingest.py + the manifest, so NOT committed ---
+data/corpus/
+
+# --- Secrets / config ---
+.env
+*.key
+
+# --- Embeddings & index artifacts (regenerable from the corpus) ---
+*.pkl
+*.faiss
+*.npy
+embeddings_cache/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# --- OS / editor ---
+.DS_Store
+.vscode/
+.idea/
