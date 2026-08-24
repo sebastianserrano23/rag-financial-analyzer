@@ -21,6 +21,7 @@ Install:
 import argparse
 import csv
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -36,24 +37,45 @@ def load_manifest(manifest_path: Path):
         rows = list(csv.DictReader(f))
     if not rows:
         sys.exit(f"[ingest] Manifest is empty: {manifest_path}")
-    required = {"ticker", "company", "cik", "fiscal_year", "form_type"}
+    required = {
+        "ticker",
+        "company",
+        "cik",
+        "fiscal_year",
+        "form_type",
+        "fy_end_month",
+        "fy_end_day",
+    }
     missing = required - set(rows[0].keys())
     if missing:
         sys.exit(f"[ingest] Manifest missing columns: {missing}")
     return rows
 
 
+def filing_date_window(fiscal_year: str, fy_end_month: str, fy_end_day: str):
+    """
+    Return (after, before) filing-date bounds that isolate the 10-K for the
+    given fiscal year, regardless of how much time has passed since.
+
+    "Most recent 10-K" drifts as fiscal years roll over, so we instead bound
+    by filing date: after = fiscal year-end, before = fiscal year-end + 200
+    days. Filers report within ~60-90 days of year-end, so 200 days is a
+    comfortable margin that still lands well before the *next* year's filing
+    (~365 days later).
+    """
+    period_end = date(int(fiscal_year), int(fy_end_month), int(fy_end_day))
+    return period_end, period_end + timedelta(days=200)
+
+
 def download_filings(rows, email: str):
     """
-    Download one 10-K per manifest row.
-
-    We fetch by ticker and limit to the single most-recent 10-K, then note
-    the fiscal year we actually want in the manifest. For an MVP with recent
-    filings this pulls the right document; if you later target older years,
-    switch to date-bounded fetches (after=/before=) or pull by accession no.
+    Download one 10-K per manifest row, bounded to the filing-date window
+    that corresponds to each row's target fiscal year (see
+    filing_date_window). This avoids silently pulling the wrong fiscal
+    year's filing once "most recent" has rolled past the target year.
     """
     try:
-        from sec_edgar_downloader import Downloader
+        from sec_edgar_downloader import Downloader # type: ignore # pylance 
     except ImportError:
         sys.exit(
             "[ingest] sec-edgar-downloader not installed.\n"
@@ -72,11 +94,25 @@ def download_filings(rows, email: str):
         ticker = row["ticker"].strip()
         form = row["form_type"].strip()
         fy = row["fiscal_year"].strip()
-        print(f"[ingest] {ticker} {form} (target FY{fy}) — requesting most recent...")
+        after, before = filing_date_window(
+            fy, row["fy_end_month"].strip(), row["fy_end_day"].strip()
+        )
+        print(
+            f"[ingest] {ticker} {form} (target FY{fy}) — requesting filings "
+            f"between {after} and {before}..."
+        )
         try:
-            # limit=1 → most recent 10-K. download_details=True also saves the
-            # human-readable primary document alongside the full submission.
-            n = dl.get(form, ticker, limit=1, download_details=True)
+            # Filing-date bounded, not "most recent" — see filing_date_window.
+            # download_details=True also saves the human-readable primary
+            # document alongside the full submission.
+            n = dl.get(
+                form,
+                ticker,
+                limit=1,
+                after=after.isoformat(),
+                before=before.isoformat(),
+                download_details=True,
+            )
             print(f"[ingest]   downloaded {n} filing(s) for {ticker}")
             results.append((ticker, fy, n))
         except Exception as e:  # noqa: BLE001 — surface any EDGAR/network error per-ticker
